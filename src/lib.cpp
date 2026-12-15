@@ -6,7 +6,7 @@
 
 namespace py = pybind11;
 
-PYBIND11_MODULE(pydomino_cpp, mod) {
+PYBIND11_MODULE(pydomino_cpp, mod, py::mod_gil_not_used()) {
   py::class_<domino::Aligner>(mod, "Aligner_cpp")
       .def(py::init<std::string>())
       .def("align", &domino::Aligner::align_phonemes)

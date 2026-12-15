@@ -1,8 +1,5 @@
-cmake_minimum_required(VERSION 3.6...3.14)
+cmake_minimum_required(VERSION 3.15...4.2)
 project(domino)
-if (WIN32)
-    cmake_policy(SET CMP0135 OLD)
-endif(WIN32)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -40,6 +37,7 @@ endif()
 FetchContent_MakeAvailable(onnxruntime)
 
 
+set(PYBIND11_FINDPYTHON ON)
 add_subdirectory(pybind11)
 include_directories(./eigen ./argparse/include ${FETCHCONTENT_BASE_DIR}/onnxruntime-src/include)
 
