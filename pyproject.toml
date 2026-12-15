@@ -3,16 +3,28 @@ name = "pydomino-prebuilt"
 version = "1.2.1-post2"
 description = "16kHz モノラル音声に対して指定した音素をアライメントするライブラリ"
 readme = "README.md"
-dependencies = []
-requires-python = ">= 3.10"
-authors = [
-    {name = "DWANGO Co., Ltd.", email = "shun_ueda@dwango.co.jp"}
+license = "MIT"
+license-files = [
+    "LICENSE",
+    "pybind11/LICENSE",
+    "argparse/LICENSE",
+    "eigen/LICENSE",
+    "eigen/COPYING.MPL2",
 ]
+requires-python = ">=3.10"
+authors = [
+    { name = "DWANGO Co., Ltd.", email = "shun_ueda@dwango.co.jp" },
+]
+maintainers = [
+    { name = "tsukumi", email = "tsukumijima@users.noreply.github.com" },
+]
+keywords = ["japanese", "phoneme-alignment", "forced-alignment", "speech-processing", "text-to-speech"]
 classifiers = [
     "Operating System :: POSIX",
     "Operating System :: Unix",
     "Operating System :: MacOS",
     "Operating System :: Microsoft :: Windows",
+    "Programming Language :: C++",
     "Programming Language :: Python",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.10",
@@ -20,21 +32,29 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
-    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3.15",
     "Topic :: Scientific/Engineering",
     "Topic :: Software Development",
     "Intended Audience :: Science/Research",
     "Intended Audience :: Developers",
 ]
+dependencies = [
+    "numpy>=1.24.0",
+]
 
 [project.urls]
 Homepage = "https://github.com/tsukumijima/pydomino-prebuilt"
-Repository = "https://github.com/tsukumijima/pydomino-prebuilt"
+Source = "https://github.com/tsukumijima/pydomino-prebuilt"
 Documentation = "https://dwangomediavillage.github.io/pydomino/"
-
-[build-system]
-requires = ["setuptools", "wheel", "numpy"]
-build-backend = "setuptools.build_meta"
 
 [project.scripts]
 domino = "pydomino.__main__:main"
+
+[build-system]
+requires = [
+    "setuptools>=77",
+    "wheel",
+    "cmake>=3.30",
+    "numpy>=2.0",
+]
+build-backend = "setuptools.build_meta"

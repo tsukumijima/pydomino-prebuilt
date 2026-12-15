@@ -1,11 +1,13 @@
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
-from setuptools import Extension, setup, find_packages
+from setuptools import Extension, find_packages, setup
 from setuptools.command.build_ext import build_ext
+
 
 # Convert distutils Windows platform specifiers to CMake -A arguments
 PLAT_TO_CMAKE = {
@@ -70,9 +72,7 @@ class CMakeBuild(build_ext):
 
             # Multi-config generators have a different way to specify configs
             if not single_config:
-                cmake_args += [
-                    f"-DCMAKE_LIBRARY_OUTPUT_DIRECTORY_{cfg.upper()}={extdir}"
-                ]
+                cmake_args += [f"-DCMAKE_LIBRARY_OUTPUT_DIRECTORY_{cfg.upper()}={extdir}"]
                 build_args += ["--config", cfg]
 
         if sys.platform.startswith("darwin"):
@@ -93,14 +93,38 @@ class CMakeBuild(build_ext):
         build_temp = Path(self.build_temp) / ext.name
         if not build_temp.exists():
             build_temp.mkdir(parents=True)
+        else:
+            # uv build 等の隔離ビルドでは毎回一時仮想環境のパスが変わるため、Python パスが変わっていたら CMakeCache.txt のみ破棄する
+            cmake_cache = build_temp / "CMakeCache.txt"
+            if cmake_cache.is_file():
+                cache_text = cmake_cache.read_text(encoding="utf-8", errors="ignore")
+                expected_line = f"Python_EXECUTABLE:FILEPATH={sys.executable}"
+                if (
+                    expected_line not in cache_text
+                    or "Python_INCLUDE_DIR:FILEPATH=Python_INCLUDE_DIR-NOTFOUND" in cache_text
+                ):
+                    cmake_cache.unlink()
 
-        subprocess.run(
-            ["cmake", ext.sourcedir, *cmake_args], cwd=build_temp, check=True
-        )
-        subprocess.run(
-            ["cmake", "--build", ".", *build_args], cwd=build_temp, check=True
-        )
+        subprocess.run(["cmake", ext.sourcedir, *cmake_args], cwd=build_temp, check=True)
+        subprocess.run(["cmake", "--build", ".", *build_args], cwd=build_temp, check=True)
         subprocess.run(["cmake", "--install", "."], cwd=build_temp, check=True)
+
+    def copy_extensions_to_source(self) -> None:
+        super().copy_extensions_to_source()
+        build_py = self.get_finalized_command("build_py")
+        for ext in self.extensions:
+            inplace_file, regular_file = self._get_inplace_equivalent(build_py, ext)
+            source_dir = Path(regular_file).parent
+            target_dir = Path(inplace_file).parent
+            if source_dir.resolve() == target_dir.resolve():
+                continue
+            deps_src = source_dir / "_deps"
+            if deps_src.is_dir():
+                shutil.copytree(deps_src, target_dir / "_deps", dirs_exist_ok=True)
+            for name in ("domino", "domino.exe", "onnxruntime.dll"):
+                artifact = source_dir / name
+                if artifact.is_file():
+                    shutil.copy2(artifact, target_dir / name)
 
 
 # The information here can also be placed in setup.cfg - better separation of
@@ -109,14 +133,13 @@ setup(
     ext_modules=[CMakeExtension("pydomino.pydomino_cpp")],
     cmdclass={"build_ext": CMakeBuild},
     zip_safe=False,
-    packages=find_packages(include=['pydomino', 'pydomino.*']),
+    packages=find_packages(include=["pydomino", "pydomino.*"]),
     package_data={
         "pydomino": [
+            "py.typed",
+            "*.pyi",
             "onnx_model/*.onnx",
-            "*.dll",  # Windows
-            "*.dylib",  # macOS
-            "*.so*",  # Linux
         ],
     },
-    include_package_data=True,
+    include_package_data=False,
 )

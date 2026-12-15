@@ -68,6 +68,11 @@ else()
     file(COPY ${ONNX_RUNTIME_SOS} ${ONNX_RUNTIME_LIBS} DESTINATION ${CMAKE_LIBRARY_OUTPUT_DIRECTORY}/_deps/onnxruntime-src/lib)
     file(MAKE_DIRECTORY ${CMAKE_LIBRARY_OUTPUT_DIRECTORY}/_deps/onnxruntime-src)
 endif()
+file(COPY
+    "${FETCHCONTENT_BASE_DIR}/onnxruntime-src/LICENSE"
+    "${FETCHCONTENT_BASE_DIR}/onnxruntime-src/ThirdPartyNotices.txt"
+    DESTINATION ${CMAKE_LIBRARY_OUTPUT_DIRECTORY}/_deps/onnxruntime-src
+)
 target_link_libraries(
     pydomino_cpp
     PRIVATE onnxruntime

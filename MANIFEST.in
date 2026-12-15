@@ -1,0 +1,19 @@
+include CMakeLists.txt LICENSE README.md pyproject.toml setup.py
+exclude .gitignore .gitmodules
+prune .github
+prune docs
+prune example
+prune sphinx
+prune tests
+recursive-include src *.cpp *.hpp *.txt
+recursive-include pydomino *.py *.pyi py.typed
+recursive-include pydomino/onnx_model *.onnx
+include pybind11/CMakeLists.txt pybind11/LICENSE
+recursive-include pybind11/include *.h
+recursive-include pybind11/tools *.cmake *.in *.py
+include argparse/LICENSE
+recursive-include argparse/include *.hpp
+include eigen/LICENSE eigen/COPYING*
+recursive-include eigen/Eigen *
+prune pydomino/_deps
+global-exclude *.so *.so.* *.dylib *.dll *.a *.lib *.pyc *.pyo domino domino.exe
