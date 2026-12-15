@@ -19,7 +19,7 @@
 namespace domino {
 class Aligner {
  public:
-  Aligner(std::string const& path, int const N = 3);
+  Aligner(std::string const& path, int const N = 3, int const num_threads = 0);
   ~Aligner();
   Aligner(Aligner const&) = delete;
   Aligner& operator=(Aligner const&) = delete;

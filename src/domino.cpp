@@ -19,10 +19,10 @@
 #include "viterbi.hpp"
 
 namespace domino {
-Aligner::Aligner(std::string const &path, int const N)
+Aligner::Aligner(std::string const &path, int const N, int const num_threads)
     : env_(),
       session_options_(),
-      session_(env_, std::filesystem::path(path).c_str(), session_options_),
+      session_(nullptr),
       memory_info_(Ort::MemoryInfo::CreateCpu(OrtDeviceAllocator, OrtMemTypeCPU)),
       run_options_(),
       N_(N)
@@ -31,6 +31,14 @@ Aligner::Aligner(std::string const &path, int const N)
       owner_pid_(::getpid())
 #endif
 {
+  if (num_threads < 0) {
+    throw std::invalid_argument("num_threads must be non-negative.");
+  }
+  // 明示したスレッド数はこのセッションのスレッドプールにだけ適用する (0 なら ONNX Runtime の既定値のまま)
+  if (num_threads > 0) {
+    session_options_.SetIntraOpNumThreads(num_threads);
+  }
+  session_ = Ort::Session(env_, std::filesystem::path(path).c_str(), session_options_);
   std::cout << "path: " << path << std::endl;
 }
 

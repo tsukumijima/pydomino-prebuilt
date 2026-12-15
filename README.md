@@ -31,6 +31,8 @@ pydomino-prebuilt は、[pydomino](https://github.com/DwangoMediaVillage/pydomin
   - `Aligner.align()` は直前に渡された音声と音響モデルの出力を保持し、同じ音声が渡された場合は音響モデルの推論を省略する
   - 音響モデルの出力は音声だけで決まり、音素列は後段の Viterbi 探索にしか使われないため、アライメント結果は従来と完全に同じ
   - 同じ音声に対して音素列だけを変えて何度もアライメントする用途 (休止の位置の候補を1つずつ試すなど) で、処理時間を大幅に短縮できる
+- **インスタンスごとのスレッド数指定に対応**
+  - `pydomino.Aligner(num_threads=1)` のように、インスタンスごとの CPU 推論スレッド数を指定できるようにした
 - **パッケージメタデータの整理**
   - `pyproject.toml` にプロジェクトメタデータを統合し、現代的な Python パッケージ標準に準拠した
   - 適切な classifiers を追加して、対応 OS・Python バージョン・ライセンス情報などを明示した
@@ -42,6 +44,15 @@ pydomino-prebuilt は、[pydomino](https://github.com/DwangoMediaVillage/pydomin
 ```bash
 pip install pydomino-prebuilt
 ```
+
+## Specifying the number of threads
+
+`pydomino.Aligner()` は、ONNX Runtime が既定で選択するスレッド数で CPU 推論を行います。
+
+複数の `Aligner` で同時に推論する場合には、`pydomino.Aligner(num_threads=1)` のように、インスタンスごとのスレッド数を指定できます。  
+指定したスレッド数はそのインスタンスにだけ適用され、ほかの `Aligner` や ONNX Runtime のセッションには影響しません。
+
+-------
 
 下記ならびに [docs/](docs/) 以下のドキュメントは、[pydomino](https://github.com/DwangoMediaVillage/pydomino) 本家のドキュメントを改変なしでそのまま引き継いでいます。  
 これらのドキュメントの内容が pydomino-prebuilt にも通用するかは保証されません。
