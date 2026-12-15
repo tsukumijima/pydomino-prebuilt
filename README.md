@@ -15,7 +15,7 @@ pydomino-prebuilt は、[pydomino](https://github.com/DwangoMediaVillage/pydomin
   - pydomino は C++ や CMake 、サブモジュールに依存しており、ビルド環境の構築難易度が比較的高い上に、PyPI には公開されていない
     - 特に Windows においては MSVC のインストールが必要となる
   - 事前ビルド済みの wheels を PyPI に公開することで、ビルド環境のない PC でも簡単にインストール可能にすることを意図している
-- **明示的に Python 3.11 / 3.12 / 3.13 / 3.14 をサポート対象に追加**
+- **明示的に Python 3.11 / 3.12 / 3.13 / 3.14 / 3.15 (free-threaded 版を含む) をサポート対象に追加**
 - **ONNX モデルを Wheel に同梱**
   - 学習済みモデル `phoneme_transition_model.onnx` は Wheel パッケージに同梱されており、pydomino-prebuilt と同時にインストールされる
   - これにより、利用者が毎回モデルファイルをダウンロードしたり、ファイルパスを指定する必要がなくなった

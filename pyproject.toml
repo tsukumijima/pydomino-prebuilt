@@ -1,7 +1,7 @@
 [project]
 name = "pydomino-prebuilt"
 version = "1.2.1-post2"
-description = "16kHz モノラル音声に対して指定した音素をアライメントするライブラリ"
+description = "A library for aligning specified Japanese phonemes with 16kHz monaural audio."
 readme = "README.md"
 license = "MIT"
 license-files = [
@@ -13,7 +13,7 @@ license-files = [
 ]
 requires-python = ">=3.10"
 authors = [
-    { name = "DWANGO Co., Ltd.", email = "shun_ueda@dwango.co.jp" },
+    { name = "DWANGO Co. Ltd.", email = "shun_ueda@dwango.co.jp" },
 ]
 maintainers = [
     { name = "tsukumi", email = "tsukumijima@users.noreply.github.com" },
@@ -42,6 +42,18 @@ dependencies = [
     "numpy>=1.24.0",
 ]
 
+[dependency-groups]
+dev = [
+    "cmake>=3.30",
+    "pyright>=1.1.407",
+    "pytest>=9.1.1",
+    "ruff<0.14.0",
+    "setuptools>=77",
+    "taskipy>=1.14.1",
+    "types-setuptools",
+    "wheel",
+]
+
 [project.urls]
 Homepage = "https://github.com/tsukumijima/pydomino-prebuilt"
 Source = "https://github.com/tsukumijima/pydomino-prebuilt"
@@ -49,6 +61,16 @@ Documentation = "https://dwangomediavillage.github.io/pydomino/"
 
 [project.scripts]
 domino = "pydomino.__main__:main"
+
+[tool.taskipy.tasks]
+install = "uv sync --group dev"
+build = "uv build"
+build-ext = "python setup.py build_ext --inplace"
+clean = "rm -rf build dist wheelhouse pydomino_prebuilt.egg-info pydomino/_deps pydomino/domino pydomino/domino.exe pydomino/pydomino_cpp*.so* pydomino/pydomino_cpp*.dylib pydomino/pydomino_cpp*.dll pydomino/pydomino_cpp*.pyd"
+lint = "ruff check --fix . ; pyright"
+format = "ruff format ."
+typecheck = "pyright"
+test = "pytest"
 
 [build-system]
 requires = [
@@ -58,3 +80,80 @@ requires = [
     "numpy>=2.0",
 ]
 build-backend = "setuptools.build_meta"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+# 1行の長さを最大100文字に設定
+line-length = 100
+# インデントの幅を4スペースに設定
+indent-width = 4
+# サポートする最低バージョンの Python 3.10 を利用する
+target-version = "py310"
+extend-exclude = [
+    "argparse",
+    "build",
+    "dist",
+    "docs",
+    "eigen",
+    "pybind11",
+    "sphinx",
+]
+
+[tool.ruff.lint]
+# flake8, pycodestyle, pyupgrade, isort, Ruff 固有のルールを使う
+select = ["F", "E", "W", "UP", "I", "RUF"]
+ignore = [
+    "E501",    # 1行の長さを超えている場合の警告を抑制
+    "E731",    # Do not assign a `lambda` expression, use a `def` を抑制
+    "RUF001",  # 全角記号など `ambiguous unicode character` も使いたいため
+    "RUF002",  # 全角記号など `ambiguous unicode character` も使いたいため
+    "RUF003",  # 全角記号など `ambiguous unicode character` も使いたいため
+    "RUF059",  # 戻り値を unpack する際の不要な変数もネームドにしておきたいため
+]
+
+[tool.ruff.lint.isort]
+# インポートブロックの後に2行空ける
+lines-after-imports = 2
+
+[tool.ruff.format]
+# ダブルクオートを使う
+quote-style = "double"
+# インデントにはスペースを使う
+indent-style = "space"
+
+[tool.pyright]
+# サポートする最低バージョンの Python 3.10 として型検査する
+pythonVersion = "3.10"
+typeCheckingMode = "strict"
+pythonPlatform = "All"
+# インクルードするパッケージパス
+include = [
+    "pydomino",
+    "tests",
+]
+# 除外するパス
+exclude = [
+    "**/__pycache__",
+    "**/.venv",
+    "argparse/",
+    "build/",
+    "dist/",
+    "docs/",
+    "eigen/",
+    "pybind11/",
+    "sphinx/",
+]
+# Pyright/Pylance の型チェックのうち、いくつかのエラー報告を抑制する
+reportConstantRedefinition = "none"
+reportDeprecated = "warning"
+reportMissingTypeStubs = "none"
+reportPrivateImportUsage = "none"
+reportUnnecessaryComparison = "none"
+reportUnknownArgumentType = "none"
+reportUnknownMemberType = "none"
+reportUnknownVariableType = "none"
+reportUntypedFunctionDecorator = "none"
+reportUnusedFunction = "none"
+
