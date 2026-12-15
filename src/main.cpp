@@ -39,11 +39,14 @@ std::filesystem::path with_suffix(std::filesystem::path const &file, char const 
 void write_lab_file(std::vector<std::tuple<double, double, std::string>> const &labels,
                     std::filesystem::path const &lab_file) {
   std::cout << "write_lab_file start: \"" << lab_file << "\"" << std::endl;
-  std::ofstream lab_ofs(lab_file);
+  std::ofstream lab_ofs;
+  lab_ofs.exceptions(std::ofstream::failbit | std::ofstream::badbit);
+  lab_ofs.open(lab_file);
   lab_ofs << std::fixed << std::setprecision(3);
   for (auto const [begin_sec, end_sec, phoneme] : labels) {
     lab_ofs << begin_sec << "\t" << end_sec << "\t" << phoneme << std::endl;
   }
+  lab_ofs.close();
   std::cout << "write_lab_file end: \"" << lab_file << "\"" << std::endl;
 }
 
@@ -60,7 +63,9 @@ void write_textGrid_file(std::vector<std::tuple<double, double, std::string>> co
   }
 
   std::cout << "write_TextGrid_file start: \"" << textGrid_file << "\"" << std::endl;
-  std::ofstream textGrid_ofs(textGrid_file);
+  std::ofstream textGrid_ofs;
+  textGrid_ofs.exceptions(std::ofstream::failbit | std::ofstream::badbit);
+  textGrid_ofs.open(textGrid_file);
   textGrid_ofs << std::fixed << std::setprecision(3);
 
   float total_duration = std::get<1>(non_zero_duration_alignment[non_zero_duration_alignment.size() - 1]);
@@ -104,6 +109,7 @@ void write_textGrid_file(std::vector<std::tuple<double, double, std::string>> co
     textGrid_ofs << "            xmax = " << end_sec << std::endl;
     textGrid_ofs << "            text = \"" << phoneme << "\"" << std::endl;
   }
+  textGrid_ofs.close();
 }
 }  // namespace
 
@@ -218,14 +224,19 @@ int main(int argc, char *argv[]) {
     }
   } catch (Ort::Exception const &e) {
     std::cerr << e.what() << std::endl;
+    return 1;
   } catch (std::invalid_argument const &e) {
     std::cerr << e.what() << std::endl;
+    return 1;
   } catch (std::logic_error const &e) {
     std::cerr << e.what() << std::endl;
+    return 1;
   } catch (std::runtime_error const &e) {
     std::cerr << e.what() << std::endl;
+    return 1;
   } catch (std::exception const &e) {
     std::cerr << e.what() << std::endl;
+    return 1;
   }
 
   return 0;
