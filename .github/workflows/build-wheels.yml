@@ -57,6 +57,9 @@ jobs:
           CIBW_SKIP: pp* *-musllinux*
           CIBW_PROJECT_REQUIRES_PYTHON: ">=3.10"
           CIBW_ENVIRONMENT_MACOS: MACOSX_DEPLOYMENT_TARGET=13.0
+          # delvewheel は既定で PATH から DLL を探索するため、wheel に同梱済みの onnxruntime.dll ではなく、Windows 標準の C:\Windows\System32 にある古い ONNX Runtime を同梱して拡張モジュールの参照先も書き換えてしまう
+          # --ignore-existing を指定し、ビルド時に取得した ONNX Runtime を拡張モジュールの参照先として明示的に指定することで、古い ONNX Runtime に紐づいてしまうのを回避している
+          CIBW_REPAIR_WHEEL_COMMAND_WINDOWS: delvewheel repair --ignore-existing -w {dest_dir} -v {wheel}
 
       - uses: actions/upload-artifact@v7
         with:
