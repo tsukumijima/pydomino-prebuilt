@@ -25,9 +25,6 @@ class Aligner(Aligner_cpp):
 
         super().__init__(onnxfile)
 
-    def __del__(self) -> None:
-        super().release()
-
     def align(
         self, waveform_mono_16kHz: np.ndarray, phonemes: str, min_aligned_timeframe: int
     ) -> list[tuple[float, float, str]]:
@@ -45,5 +42,6 @@ class Aligner(Aligner_cpp):
         return super().align(waveform_mono_16kHz, phonemes, min_aligned_timeframe)
 
     def release(self) -> None:
-        """内部で読み込んだ ONNX ファイルのメモリを開放する関数。デストラクタでこの関数を呼び出す。"""
+        """ONNX Runtime のセッションを解放する。インスタンスを破棄したときも自動的に解放する。"""
+
         super().release()

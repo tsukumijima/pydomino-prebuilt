@@ -11,6 +11,10 @@
 #include <unordered_map>
 #include <vector>
 
+#if !defined(_WIN32)
+#include <unistd.h>
+#endif
+
 #include "phoneme_transition.hpp"
 #include "viterbi.hpp"
 
@@ -21,17 +25,38 @@ Aligner::Aligner(std::string const &path, int const N)
       session_(env_, std::filesystem::path(path).c_str(), session_options_),
       memory_info_(Ort::MemoryInfo::CreateCpu(OrtDeviceAllocator, OrtMemTypeCPU)),
       run_options_(),
-      N_(N) {
+      N_(N)
+#if !defined(_WIN32)
+      ,
+      owner_pid_(::getpid())
+#endif
+{
   std::cout << "path: " << path << std::endl;
 }
 
 Aligner::~Aligner() { this->release(); }
 
 void Aligner::release() {
-  run_options_.release();
-  memory_info_.release();
-  session_.release();
-  env_.release();
+#if !defined(_WIN32)
+  // fork() した子プロセスには親のワーカースレッドが無く、セッションを破棄すると終了待ちで停止または異常終了する
+  // 子プロセスではロックを取らず、ONNX Runtime オブジェクトの所有権だけを手放す
+  if (::getpid() != owner_pid_) {
+    run_options_.release();
+    memory_info_.release();
+    session_.release();
+    session_options_.release();
+    env_.release();
+    return;
+  }
+#endif
+
+  // 推論と直列化したうえで空のハンドルを代入し、セッションとスレッドプールを解放する (複数回呼んでも二重解放にならない)
+  std::lock_guard<std::mutex> const lock(cache_mutex_);
+  run_options_ = Ort::RunOptions(nullptr);
+  memory_info_ = Ort::MemoryInfo(nullptr);
+  session_ = Ort::Session(nullptr);
+  session_options_ = Ort::SessionOptions(nullptr);
+  env_ = Ort::Env(nullptr);
 }
 
 std::vector<std::tuple<double, double, std::string>> Aligner::align_phonemes(Eigen::Ref<Eigen::VectorXf> const wav_data,
@@ -49,6 +74,9 @@ std::vector<std::tuple<double, double, std::string>> Aligner::align(float const 
 
   // 直前と同じ音声なら音響モデルを実行せず、保持している出力を使う (キャッシュは複数スレッドからの呼び出しに備えてロックで守る)
   std::lock_guard<std::mutex> const lock(cache_mutex_);
+  if (!session_) {
+    throw std::runtime_error("The alignment session has been released.");
+  }
   if (wav_data == nullptr || wav_data_size == 0) {
     throw std::invalid_argument("waveform must not be empty.");
   }

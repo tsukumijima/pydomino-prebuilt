@@ -10,6 +10,10 @@
 #include <tuple>
 #include <vector>
 
+#if !defined(_WIN32)
+#include <sys/types.h>
+#endif
+
 #include "phoneme_transition.hpp"
 
 namespace domino {
@@ -17,6 +21,8 @@ class Aligner {
  public:
   Aligner(std::string const& path, int const N = 3);
   ~Aligner();
+  Aligner(Aligner const&) = delete;
+  Aligner& operator=(Aligner const&) = delete;
 
   void release();
 
@@ -37,6 +43,10 @@ class Aligner {
   Ort::RunOptions run_options_;
 
   int const N_;
+#if !defined(_WIN32)
+  // セッションを作成したプロセスの ID (fork() した子プロセスかどうかを release() で判定する)
+  pid_t const owner_pid_;
+#endif
   PhonemeTransitionTokenizer tokenizer = PhonemeTransitionTokenizer();
 
   // 同じ音声を別の音素列で何度もアライメントする呼び出し方に備え、直前の音声と音響モデルの出力を保持する
