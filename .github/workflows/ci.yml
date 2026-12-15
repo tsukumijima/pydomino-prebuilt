@@ -1,0 +1,69 @@
+name: Python package
+
+on:
+  push:
+    branches: [ main ]
+    tags:
+      - '1.*'
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python-version: ['3.10', '3.11', '3.12', '3.13', '3.14', '3.14t', '3.15']
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          submodules: true
+
+      # python-version を渡すと、以降の uv が使う Python をその版に固定する
+      - name: Install uv and Python ${{ matrix.python-version }}
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install dependencies
+        run: |
+          uv sync --locked --group dev
+
+      - name: Check dependency resolution
+        run: |
+          uv pip check
+
+      - name: Lint with Ruff
+        id: lint_ruff
+        continue-on-error: true
+        run: |
+          uv run ruff check .
+
+      - name: Type check with Pyright
+        id: lint_pyright
+        continue-on-error: true
+        run: |
+          uv run pyright
+
+      - name: Fail if lint or type check failed
+        if: ${{ steps.lint_ruff.outcome == 'failure' || steps.lint_pyright.outcome == 'failure' }}
+        run: |
+          exit 1
+
+      - name: Test CLI
+        run: |
+          uv run python -X utf8 -m pydomino --input_path example/dowaNgo.wav --input_phoneme "d o w a N g o" --output_path sample.lab
+
+      - name: Test with pytest
+        run: |
+          uv run task test
