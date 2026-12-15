@@ -4,6 +4,7 @@
 #include <fstream>
 #include <memory>
 #include <cstring>
+#include <cstdint>
 
 #include "load_wav.hpp"
 
