@@ -15,6 +15,6 @@ PYBIND11_MODULE(pydomino_cpp, mod, py::mod_gil_not_used()) {
             return std::make_unique<domino::Aligner>(path, 3, num_threads);
           }),
           py::arg("onnxfile"), py::arg("num_threads").noconvert() = 0)
-      .def("align", &domino::Aligner::align_phonemes)
-      .def("release", &domino::Aligner::release);
+      .def("align", &domino::Aligner::align_phonemes, py::call_guard<py::gil_scoped_release>())
+      .def("release", &domino::Aligner::release, py::call_guard<py::gil_scoped_release>());
 }
