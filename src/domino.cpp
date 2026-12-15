@@ -6,6 +6,7 @@
 #include <fstream>
 #include <iostream>
 #include <sstream>
+#include <stdexcept>
 #include <tuple>
 #include <unordered_map>
 #include <vector>
@@ -48,6 +49,12 @@ std::vector<std::tuple<double, double, std::string>> Aligner::align(float const 
 
   // 直前と同じ音声なら音響モデルを実行せず、保持している出力を使う (キャッシュは複数スレッドからの呼び出しに備えてロックで守る)
   std::lock_guard<std::mutex> const lock(cache_mutex_);
+  if (wav_data == nullptr || wav_data_size == 0) {
+    throw std::invalid_argument("waveform must not be empty.");
+  }
+  if (min_timeframe_per_1_phoneme < 0) {
+    throw std::invalid_argument("min_aligned_timeframe must be non-negative.");
+  }
   bool const is_cached_wav = cached_wav_.size() == wav_data_size &&
                              std::equal(cached_wav_.begin(), cached_wav_.end(), wav_data);
   if (!is_cached_wav) {
@@ -73,10 +80,15 @@ std::vector<std::tuple<double, double, std::string>> Aligner::align(float const 
   float const *const transition_logprobs = cached_transition_logprobs_.data();
   float const *const blank_logprobs = cached_blank_logprobs_.data();
 
-  int const num_timeframe = cached_num_timeframe_;
-  if (min_timeframe_per_1_phoneme * (token_ids.size() - 1) + 1 > num_timeframe) {
+  int const num_timeframe = static_cast<int>(cached_num_timeframe_);
+  if (num_timeframe <= 0) {
+    throw std::invalid_argument("waveform is too short to produce any alignment timeframe.");
+  }
+  if (token_ids.size() > 1 &&
+      static_cast<std::size_t>(min_timeframe_per_1_phoneme) * (token_ids.size() - 1) + 1 >
+          static_cast<std::size_t>(num_timeframe)) {
     std::cout << "[warn] timeframe / phoneme is too large for alignment. " << std::endl;
-    min_timeframe_per_1_phoneme = (num_timeframe - 1) / (token_ids.size() - 1);
+    min_timeframe_per_1_phoneme = static_cast<int>((num_timeframe - 1) / (token_ids.size() - 1));
   }
   std::vector<int> transition_timeframes(token_ids.size(), 0);
   solve_viterbi(cached_num_timeframe_, cached_num_transition_, transition_logprobs, blank_logprobs,

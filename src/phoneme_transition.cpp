@@ -44,7 +44,7 @@ PhonemeTransitionTokenizer::PhonemeTransitionTokenizer() {
  * @param phonemes 入力音素列
  */
 void PhonemeTransitionTokenizer::insert_pause_both_ends_if_not_exists(std::vector<std::string> &phonemes) {
-  if (phonemes.size() == 1 && (phonemes[0] == "pau" || phonemes[0] == "")) {
+  if (phonemes.empty() || (phonemes.size() == 1 && phonemes[0] == "pau")) {
     throw std::invalid_argument(
         "The phoneme sequence must contain at least one phoneme other than 'pau' for alignment.");
   }
@@ -140,8 +140,7 @@ std::vector<int> PhonemeTransitionTokenizer::read_phonemes(std::istream &ss) {
   std::vector<int> phonemes_index;
   {
     std::string buf;
-    while (ss && !ss.eof()) {
-      ss >> buf;
+    while (ss >> buf) {
       phonemes.push_back(buf);
     }
     insert_pause_both_ends_if_not_exists(phonemes);

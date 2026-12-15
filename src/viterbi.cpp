@@ -1,5 +1,6 @@
 ﻿#include "viterbi.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 #include <limits>
@@ -42,15 +43,18 @@ int viterbi_init(float const* logprobs_transitions, float const* logprobs_blank,
  * 時刻tでi番目の音素遷移が起きる確率
  * @param is_transition is_transition[t * num_tokens_with_blank + i] = true: 時刻 t
  * 時刻tでi番目の音素遷移が起きた
+ * @param is_same_frame_transition is_same_frame_transition[t * num_tokens_without_blank + i] = true:
+ * i + 1番目の音素遷移が時刻 t に起きたとき、i番目の音素遷移も同じ時刻 t に起きた (min_aligned_time が 0 のときだけ使う)
  * @param min_aligned_time 1音素に割り当てる最小時間フレーム数
  * @return int
  */
 std::vector<float> viterbi_forward(int const len_timeframes, int const num_tokens_with_blank,
                                    std::vector<float> const& log_emission_probs, std::vector<bool>& is_transition,
-                                   int const min_aligned_time) {
+                                   std::vector<bool>& is_same_frame_transition, int const min_aligned_time) {
   int const num_tokens_without_blank = (num_tokens_with_blank - 1) / 2;  // blankを含まない音素遷移トークン数
   std::vector<float> forward_logprobs(log_emission_probs.size(), -std::numeric_limits<float>::infinity());
   std::fill(is_transition.begin(), is_transition.end(), false);
+  std::fill(is_same_frame_transition.begin(), is_same_frame_transition.end(), false);
 
   forward_logprobs[0] = log_emission_probs[0];
   forward_logprobs[1] = log_emission_probs[1];
@@ -65,6 +69,38 @@ std::vector<float> viterbi_forward(int const len_timeframes, int const num_token
   }
 
   for (int token_idx = 3; token_idx < num_tokens_with_blank; token_idx += 2) {
+    // 最小フレーム数が 0 の場合は、直前の音素遷移と同じフレームでの遷移も候補に含める
+    // 直前の音素遷移が同じフレーム・1つ前のフレーム・blank を挟んだそれ以前のフレームで起きた場合を比較する
+    if (min_aligned_time == 0) {
+      int const prev_token = (token_idx - 3) / 2;
+      for (int t = 0; t < len_timeframes; ++t) {
+        // 直前の音素遷移が t - 1 フレーム目以前で起きていたときの前向き確率
+        // token_idx - 1 には、その blank が t - 1 フレーム目を占める経路の前向き確率を保持する
+        float forward_logprob_if_transit_before = -std::numeric_limits<float>::infinity();
+        if (t >= 1) {
+          float const forward_logprob_if_transit_prev_frame =
+              forward_logprobs[(t - 1) * num_tokens_with_blank + token_idx - 2];
+          float const forward_logprob_if_blank_prev_frame =
+              forward_logprobs[(t - 1) * num_tokens_with_blank + token_idx - 1];
+          is_transition[(t - 1) * num_tokens_without_blank + prev_token] =
+              (forward_logprob_if_transit_prev_frame > forward_logprob_if_blank_prev_frame);
+          forward_logprob_if_transit_before =
+              std::max(forward_logprob_if_transit_prev_frame, forward_logprob_if_blank_prev_frame);
+        }
+
+        // 直前の音素遷移が同じ t フレーム目で起きていたときの前向き確率
+        float const forward_logprob_if_transit_same_frame = forward_logprobs[t * num_tokens_with_blank + token_idx - 2];
+        is_same_frame_transition[t * num_tokens_without_blank + prev_token] =
+            (forward_logprob_if_transit_same_frame > forward_logprob_if_transit_before);
+        forward_logprobs[t * num_tokens_with_blank + token_idx] =
+            std::max(forward_logprob_if_transit_same_frame, forward_logprob_if_transit_before) +
+            log_emission_probs[t * num_tokens_with_blank + token_idx];
+        forward_logprobs[t * num_tokens_with_blank + token_idx - 1] =
+            forward_logprob_if_transit_before + log_emission_probs[t * num_tokens_with_blank + token_idx - 1];
+      }
+      continue;
+    }
+
     for (int t = min_aligned_time * (token_idx - 1) / 2; t < len_timeframes; ++t) {
       // i - 1番目の音素遷移が t - N フレーム目で遷移が起こっていたときの前向き確率
       float forward_logprob_if_transit_Nframes_ago =
@@ -93,9 +129,9 @@ std::vector<float> viterbi_forward(int const len_timeframes, int const num_token
     }
   }
 
-  // 最後のblank
+  // 最後の blank は直前のフレームから計算するため、2フレーム目以降を走査する
   int last_blank_idx = num_tokens_with_blank - 1;
-  for (int t = min_aligned_time; t < len_timeframes; ++t) {
+  for (int t = std::max(1, min_aligned_time); t < len_timeframes; ++t) {
     forward_logprobs[t * num_tokens_with_blank + last_blank_idx] =
         std::max(forward_logprobs[(t - 1) * num_tokens_with_blank + last_blank_idx - 1],
                  forward_logprobs[(t - 1) * num_tokens_with_blank + last_blank_idx]) +
@@ -118,20 +154,31 @@ std::vector<float> viterbi_forward(int const len_timeframes, int const num_token
  * @param num_tokens_without_blank 入力音素遷移トークン数
  * @param is_transition is_transition[t * num_tokens_without_blank + i] = true: 時刻 t
  * 時刻tでi番目の音素遷移が起きた
+ * @param is_same_frame_transition is_same_frame_transition[t * num_tokens_without_blank + i] = true:
+ * i + 1番目の音素遷移が時刻 t に起きたとき、i番目の音素遷移も同じ時刻 t に起きた (min_aligned_time が 0 のときだけ使う)
  * @param min_aligned_time 1音素に割り当てる最小時間フレーム数
  * @param transition_timeframes 結果を入力する変数
  * @return int
  */
 int viterbi_backtrace(int const len_timeframes, int const num_tokens_without_blank,
-                      std::vector<bool> const& is_transition, int const min_aligned_time,
-                      std::vector<int>& transition_timeframes) {
+                      std::vector<bool> const& is_transition, std::vector<bool> const& is_same_frame_transition,
+                      int const min_aligned_time, std::vector<int>& transition_timeframes) {
   int t = len_timeframes - 1;
   int i = num_tokens_without_blank - 1;
   while (t >= 0 && i >= 0) {
     if (is_transition[t * num_tokens_without_blank + i]) {
       transition_timeframes[i] = t;
-      t -= min_aligned_time;
       --i;
+      if (min_aligned_time == 0) {
+        // 同じフレームで起きた直前の音素遷移を割り当ててから、それより前の遷移を1つ前のフレームから探す
+        while (i >= 0 && is_same_frame_transition[t * num_tokens_without_blank + i]) {
+          transition_timeframes[i] = t;
+          --i;
+        }
+        --t;
+      } else {
+        t -= min_aligned_time;
+      }
     } else {
       --t;
     }
@@ -152,9 +199,10 @@ int solve_viterbi(int const len_time_frame,
   viterbi_init(transition_logprobs, blank_logprobs, token_ids, len_time_frame, size_transition_vocab,
                log_emission_probs);
   std::vector<bool> is_transition(log_emission_probs.size(), false);
-  viterbi_forward(len_time_frame, num_tokens_with_blank, log_emission_probs, is_transition,
+  std::vector<bool> is_same_frame_transition(log_emission_probs.size(), false);
+  viterbi_forward(len_time_frame, num_tokens_with_blank, log_emission_probs, is_transition, is_same_frame_transition,
                   min_match_timeframes_per_1_phoneme);
-  viterbi_backtrace(len_time_frame, token_ids.size(), is_transition, min_match_timeframes_per_1_phoneme,
-                    transition_timeframes);
+  viterbi_backtrace(len_time_frame, token_ids.size(), is_transition, is_same_frame_transition,
+                    min_match_timeframes_per_1_phoneme, transition_timeframes);
   return 0;
 }
