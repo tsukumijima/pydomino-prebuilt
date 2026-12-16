@@ -19,8 +19,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Python のバージョンごとにジョブを分けると macOS Runner が同時に複数要求され、割り当て待ちのまま中止されてしまう
+        # OS ごとに1つのジョブですべてのバージョンをテストする構成とすることで、取得失敗リスクの高い macOS Runner を1つに抑える
         os: [ubuntu-latest, macos-latest, windows-latest]
-        python-version: ['3.10', '3.11', '3.12', '3.13', '3.14', '3.14t', '3.15']
 
     steps:
       - uses: actions/checkout@v7
@@ -28,42 +29,39 @@ jobs:
           fetch-depth: 0
           submodules: true
 
-      # python-version を渡すと、以降の uv が使う Python をその版に固定する
-      - name: Install uv and Python ${{ matrix.python-version }}
+      - name: Install uv
         uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
-          python-version: ${{ matrix.python-version }}
 
-      - name: Install dependencies
+      - name: Install dependencies for lint and type check
         run: |
-          uv sync --locked --group dev
-
-      - name: Check dependency resolution
-        run: |
-          uv pip check
+          uv sync --locked --group dev --python 3.10
 
       - name: Lint with Ruff
         id: lint_ruff
         continue-on-error: true
         run: |
-          uv run ruff check .
+          uv run --no-sync ruff check .
 
       - name: Type check with Pyright
         id: lint_pyright
         continue-on-error: true
         run: |
-          uv run pyright
+          uv run --no-sync pyright
 
       - name: Fail if lint or type check failed
         if: ${{ steps.lint_ruff.outcome == 'failure' || steps.lint_pyright.outcome == 'failure' }}
         run: |
           exit 1
 
-      - name: Test CLI
+      - name: Test with each Python version
         run: |
-          uv run python -X utf8 -m pydomino --input_path example/dowaNgo.wav --input_phoneme "d o w a N g o" --output_path sample.lab
-
-      - name: Test with pytest
-        run: |
-          uv run task test
+          for version in 3.10 3.11 3.12 3.13 3.14 3.14t 3.15; do
+            echo "::group::Python $version"
+            uv sync --locked --group dev --python "$version"
+            uv pip check
+            uv run --no-sync python -X utf8 -m pydomino --input_path example/dowaNgo.wav --input_phoneme "d o w a N g o" --output_path sample.lab
+            uv run --no-sync task test
+            echo "::endgroup::"
+          done
