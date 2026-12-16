@@ -1,6 +1,6 @@
 [project]
 name = "pydomino-prebuilt"
-version = "1.2.1-post2"
+version = "1.2.1-post3"
 description = "A library for aligning specified Japanese phonemes with 16kHz monaural audio."
 readme = "README.md"
 license = "MIT"

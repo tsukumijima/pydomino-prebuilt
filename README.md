@@ -33,6 +33,9 @@ pydomino-prebuilt は、[pydomino](https://github.com/DwangoMediaVillage/pydomin
   - 同じ音声に対して音素列だけを変えて何度もアライメントする用途 (休止の位置の候補を1つずつ試すなど) で、処理時間を大幅に短縮できる
 - **インスタンスごとのスレッド数指定に対応**
   - `pydomino.Aligner(num_threads=1)` のように、インスタンスごとの CPU 推論スレッド数を指定できるようにした
+- **マルチスレッドでの並列推論に対応**
+  - `Aligner.align()` と `Aligner.release()` の実行中に GIL を解放するようにした
+  - GIL の解放により、別々のスレッドで起動した複数の `Aligner` を競合することなく並列に推論可能となっている
 - **パッケージメタデータの整理**
   - `pyproject.toml` にプロジェクトメタデータを統合し、現代的な Python パッケージ標準に準拠した
   - 適切な classifiers を追加して、対応 OS・Python バージョン・ライセンス情報などを明示した
