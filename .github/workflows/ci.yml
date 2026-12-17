@@ -30,6 +30,7 @@ jobs:
           submodules: true
 
       - name: Install uv
+        id: setup
         uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
@@ -55,13 +56,41 @@ jobs:
         run: |
           exit 1
 
-      - name: Test with each Python version
-        run: |
-          for version in 3.10 3.11 3.12 3.13 3.14 3.14t 3.15; do
-            echo "::group::Python $version"
-            uv sync --locked --group dev --python "$version"
-            uv pip check
-            uv run --no-sync python -X utf8 -m pydomino --input_path example/dowaNgo.wav --input_phoneme "d o w a N g o" --output_path sample.lab
-            uv run --no-sync task test
-            echo "::endgroup::"
-          done
+      - name: Test Python 3.10
+        if: &run-tests ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        env: { UV_PYTHON: "3.10" }
+        run: &test-python |
+          uv sync --locked --group dev
+          uv pip check
+          uv run --no-sync python -X utf8 -m pydomino --input_path example/dowaNgo.wav --input_phoneme "d o w a N g o" --output_path sample.lab
+          uv run --no-sync task test
+
+      - name: Test Python 3.11
+        if: *run-tests
+        env: { UV_PYTHON: "3.11" }
+        run: *test-python
+
+      - name: Test Python 3.12
+        if: *run-tests
+        env: { UV_PYTHON: "3.12" }
+        run: *test-python
+
+      - name: Test Python 3.13
+        if: *run-tests
+        env: { UV_PYTHON: "3.13" }
+        run: *test-python
+
+      - name: Test Python 3.14
+        if: *run-tests
+        env: { UV_PYTHON: "3.14" }
+        run: *test-python
+
+      - name: Test Python 3.14t
+        if: *run-tests
+        env: { UV_PYTHON: "3.14t" }
+        run: *test-python
+
+      - name: Test Python 3.15
+        if: *run-tests
+        env: { UV_PYTHON: "3.15" }
+        run: *test-python
