@@ -1,7 +1,7 @@
 """
 同梱する音素遷移モデルを ONNX Runtime の CPU・CUDA 両方で実行できる演算へ変換する。
 入力は v1.2.1-post3 の pydomino/onnx_model/phoneme_transition_model.onnx で、学習済みの重みはそのまま使う。
-uv run --with onnx src/optimize_onnx.py <元のファイル> <出力先>
+uv run --group optimize-onnx src/optimize_onnx.py <元のファイル> <出力先>
 """
 
 import hashlib
@@ -10,6 +10,7 @@ from pathlib import Path
 
 import numpy as np
 import onnx
+import onnxsim
 from onnx import helper, numpy_helper
 
 
@@ -115,5 +116,8 @@ if __name__ == "__main__":
     for value in list(graph.initializer):
         if value.name not in required:
             graph.initializer.remove(value)
-    onnx.checker.check_model(model)
+
+    # 演算の置換後に onnxsim で形状の計算を簡略化し、推論中の CPU から GPU への転送を減らす
+    # onnxsim は既定でモデルの構造だけを検査する
+    model, _ = onnxsim.simplify(model)
     onnx.save(model, sys.argv[2])
