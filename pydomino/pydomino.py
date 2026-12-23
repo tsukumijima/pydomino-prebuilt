@@ -1,8 +1,7 @@
-import importlib
 import operator
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -83,37 +82,42 @@ class Aligner(Aligner_cpp):
             super().__init__(onnxfile, cpu_num_threads or 0, enable_cpu_mem_arena is not False)
             return
 
-        # CPU・CUDA・DirectML の各パッケージは同じモジュール名を使うため、利用者が選んだものをここで読み込む
-        if onnx_providers is not None and len(onnx_providers) == 0:
-            raise ValueError("onnx_providers must not be empty.")
-        runtime = importlib.import_module("onnxruntime")
-        available = runtime.get_available_providers()
+        # onnxruntime (同梱のネイティブライブラリではなく Python パッケージの方) は任意依存のため、必要なときだけ遅延インポートする
+        import onnxruntime
+
+        # 利用可能な Execution Provider を取得し、指定がない場合は CUDAExecutionProvider を優先する
+        available_providers = onnxruntime.get_available_providers()
         if onnx_providers is None:
-            providers: list[ONNXProvider] = ["CPUExecutionProvider"]
-            if "CUDAExecutionProvider" in available:
-                providers.insert(0, "CUDAExecutionProvider")
+            providers: list[ONNXProvider] = (
+                ["CUDAExecutionProvider", "CPUExecutionProvider"]
+                if "CUDAExecutionProvider" in available_providers
+                else ["CPUExecutionProvider"]
+            )
         else:
+            if not onnx_providers:
+                raise ValueError("onnx_providers must not be empty.")
             providers = list(onnx_providers)
+
         # ONNX Runtime は未登録のプロバイダを警告だけで無視するため、指定ミスをここで通知する
-        names = [item if isinstance(item, str) else item[0] for item in providers]
-        missing = [name for name in names if name not in available]
-        if missing:
-            raise RuntimeError(f"Unavailable ONNX Runtime providers: {missing}")
+        provider_names = [item if isinstance(item, str) else item[0] for item in providers]
+        missing_providers = [name for name in provider_names if name not in available_providers]
+        if missing_providers:
+            raise RuntimeError(f"Unavailable ONNX Runtime providers: {missing_providers}")
 
         # 渡された SessionOptions では、明示した項目だけを変更する
-        options = (
-            onnx_session_options if onnx_session_options is not None else runtime.SessionOptions()
-        )
+        session_options = onnx_session_options or onnxruntime.SessionOptions()
         if cpu_num_threads is not None:
-            options.intra_op_num_threads = cpu_num_threads
+            session_options.intra_op_num_threads = cpu_num_threads
         if enable_cpu_mem_arena is not None:
-            options.enable_cpu_mem_arena = enable_cpu_mem_arena
-        session = runtime.InferenceSession(onnxfile, sess_options=options, providers=providers)
+            session_options.enable_cpu_mem_arena = enable_cpu_mem_arena
+        session = onnxruntime.InferenceSession(
+            onnxfile, sess_options=session_options, providers=providers
+        )
         if not allow_provider_fallback:
             # CUDA の初期化失敗で既に CPU に切り替わった場合を検出し、推論時の再試行も止める
-            if session.get_providers()[0] != names[0]:
+            if session.get_providers()[0] != provider_names[0]:
                 raise RuntimeError(
-                    f"ONNX Runtime did not activate the requested provider: {names[0]}"
+                    f"ONNX Runtime did not activate the requested provider: {provider_names[0]}"
                 )
             session.disable_fallback()
 
@@ -131,7 +135,10 @@ class Aligner(Aligner_cpp):
             transitions, blanks = session.run(
                 ["transition_logprobs", "blank_logprobs"], {"input_waveform": waveform[None, :]}
             )
-            return transitions.squeeze(axis=0), blanks.squeeze(axis=0)
+            return (
+                cast(NDArray[np.float32], transitions).squeeze(axis=0),
+                cast(NDArray[np.float32], blanks).squeeze(axis=0),
+            )
 
         super().__init__(_inference=infer)
 
