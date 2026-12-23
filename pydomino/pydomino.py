@@ -58,7 +58,11 @@ class Aligner(Aligner_cpp):
         """
 
         # 従来の num_threads だけは 0 でも ONNX Runtime の既定値を使う
-        if cpu_num_threads is None and num_threads is not None:
+        if cpu_num_threads is not None:
+            if isinstance(cpu_num_threads, (bool, np.bool_)):
+                raise TypeError("cpu_num_threads must be an integer or None.")
+            cpu_num_threads = operator.index(cpu_num_threads)
+        elif num_threads is not None:
             if isinstance(num_threads, (bool, np.bool_)):
                 raise TypeError("num_threads must be an integer or None.")
             cpu_num_threads = operator.index(num_threads) or None

@@ -424,6 +424,58 @@ def test_non_integer_num_threads(invalid_num_threads: Any) -> None:
         pydomino.Aligner(num_threads=invalid_num_threads)
 
 
+@pytest.mark.parametrize(
+    "invalid_num_threads",
+    [True, False, np.bool_(True), np.bool_(False), 2.0, np.float32(2.5), "1"],
+)
+def test_non_integer_cpu_num_threads(invalid_num_threads: Any) -> None:
+    """cpu_num_threads に真偽値・浮動小数点数・文字列を渡したときに TypeError となることを確認する。"""
+
+    with pytest.raises(TypeError):
+        pydomino.Aligner(cpu_num_threads=invalid_num_threads)
+
+
+def test_cpu_num_threads_takes_precedence_over_num_threads() -> None:
+    """cpu_num_threads と num_threads を併用したとき cpu_num_threads が優先されることを確認する。"""
+
+    runtime = pytest.importorskip("onnxruntime")
+    options = runtime.SessionOptions()
+    aligner = pydomino.Aligner(
+        cpu_num_threads=1,
+        num_threads=4,
+        onnx_session_options=options,
+    )
+    try:
+        assert options.intra_op_num_threads == 1
+    finally:
+        aligner.release()
+
+
+def test_invalid_waveform_inputs_raise_type_error(
+    single_thread_aligner: pydomino.Aligner,
+    example_waveform: NDArray[np.float32],
+) -> None:
+    """非連続配列・float64・2 次元配列を渡してもクラッシュせず TypeError となることを確認する。"""
+
+    # 非連続なスライス (stride != 1)
+    interleaved = np.empty(len(example_waveform) * 2, dtype=np.float32)
+    interleaved[::2] = example_waveform
+    strided_waveform = interleaved[::2]
+    assert not strided_waveform.flags.c_contiguous
+    with pytest.raises(TypeError):
+        single_thread_aligner.align(strided_waveform, PHONEMES, 3)
+
+    # float64
+    float64_waveform = example_waveform.astype(np.float64)
+    with pytest.raises(TypeError):
+        single_thread_aligner.align(float64_waveform, PHONEMES, 3)  # type: ignore[arg-type]
+
+    # 2 次元配列 (ステレオ音声の誤入力など)
+    stereo_waveform = np.stack([example_waveform, example_waveform], axis=0)
+    with pytest.raises(TypeError):
+        single_thread_aligner.align(stereo_waveform, PHONEMES, 3)
+
+
 def test_negative_num_threads() -> None:
     """負の num_threads を指定したときに ValueError となることを確認する。"""
 
