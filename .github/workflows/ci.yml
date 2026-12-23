@@ -37,7 +37,7 @@ jobs:
 
       - name: Install dependencies for lint and type check
         run: |
-          uv sync --locked --group dev --python 3.10
+          uv sync --locked --group dev --extra onnxruntime --python 3.10
 
       - name: Lint with Ruff
         id: lint_ruff
@@ -60,7 +60,13 @@ jobs:
         if: &run-tests ${{ !cancelled() && steps.setup.outcome == 'success' }}
         env: { UV_PYTHON: "3.10" }
         run: &test-python |
-          uv sync --locked --group dev
+          # 2026年12月時点で、onnxruntime は Python 3.15 系と Windows / macOS 向けの Python 3.14t 用 wheel を
+          # 公開していないため、wheel が提供されている環境のみ --extra onnxruntime を指定する
+          if [[ "${UV_PYTHON}" == 3.15* ]] || [[ "${UV_PYTHON}" == "3.14t" && "${{ runner.os }}" != "Linux" ]]; then
+            uv sync --locked --group dev
+          else
+            uv sync --locked --group dev --extra onnxruntime
+          fi
           uv pip check
           uv run --no-sync python -X utf8 -m pydomino --input_path example/dowaNgo.wav --input_phoneme "d o w a N g o" --output_path sample.lab
           uv run --no-sync task test
@@ -93,4 +99,9 @@ jobs:
       - name: Test Python 3.15
         if: *run-tests
         env: { UV_PYTHON: "3.15" }
+        run: *test-python
+
+      - name: Test Python 3.15t
+        if: *run-tests
+        env: { UV_PYTHON: "3.15t" }
         run: *test-python
