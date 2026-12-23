@@ -16,6 +16,7 @@ pydomino-prebuilt は、[pydomino](https://github.com/DwangoMediaVillage/pydomin
     - 特に Windows においては MSVC のインストールが必要となる
   - 事前ビルド済みの wheels を PyPI に公開することで、ビルド環境のない PC でも簡単にインストール可能にすることを意図している
 - **明示的に Python 3.11 / 3.12 / 3.13 / 3.14 / 3.15 (free-threaded 版を含む) をサポート対象に追加**
+  - v1.2.1-post3 以降で Python 3.14t / 3.15 に、v1.2.1-post4 以降で Python 3.15t に対応している
 - **ONNX モデルを Wheel に同梱**
   - 学習済みモデル `phoneme_transition_model.onnx` は Wheel パッケージに同梱されており、pydomino-prebuilt と同時にインストールされる
   - これにより、利用者が毎回モデルファイルをダウンロードしたり、ファイルパスを指定する必要がなくなった
@@ -27,18 +28,21 @@ pydomino-prebuilt は、[pydomino](https://github.com/DwangoMediaVillage/pydomin
   - `domino` コマンドで `--onnx_path` オプションを省略可能に変更した
   - `--onnx_path` オプションが指定されていない場合、自動的に内蔵の学習済みモデルが利用される
   - 従来通り、カスタムモデルのパス指定も可能
-- **同じ音声に対する繰り返しのアライメントを高速化**
+- **同じ音声に対する繰り返しのアライメントを高速化** (v1.2.1-post2 以降)
   - `Aligner.align()` は直前に渡された音声と音響モデルの出力を保持し、同じ音声が渡された場合は音響モデルの推論を省略する
   - 音響モデルの出力は音声だけで決まり、音素列は後段の Viterbi 探索にしか使われないため、アライメント結果は従来と完全に同じ
   - 同じ音声に対して音素列だけを変えて何度もアライメントする用途 (休止の位置の候補を1つずつ試すなど) で、処理時間を大幅に短縮できる
-- **インスタンスごとのスレッド数指定に対応**
-  - `pydomino.Aligner(num_threads=1)` のように、インスタンスごとの CPU 推論スレッド数を指定できるようにした
-- **マルチスレッドでの並列推論に対応**
+- **ONNX Runtime の実行プロバイダの指定・CUDA 推論に対応** (v1.2.1-post4 以降)
+  - `pydomino.Aligner()` に `onnx_providers` や `onnx_session_options` を指定すれば、Python 環境の ONNX Runtime を使い、CUDA や DirectML で推論できるように改善した
+  - 同梱の ONNX モデルに手動最適化と `onnxsim` による最適化を適用し、推論を高速化した
+- **インスタンスごとのスレッド数指定に対応** (v1.2.1-post3 以降)
+  - `pydomino.Aligner(cpu_num_threads=1)` のように、インスタンスごとの CPU 推論スレッド数を指定できるようにした（v1.2.1-post4 以降、旧 `num_threads` から `cpu_num_threads` へ改名し `enable_cpu_mem_arena` も追加）
+- **マルチスレッドでの並列推論に対応** (v1.2.1-post3 以降)
   - `Aligner.align()` と `Aligner.release()` の実行中に GIL を解放するようにした
   - GIL の解放により、別々のスレッドで起動した複数の `Aligner` を競合することなく並列に推論可能となっている
 - **パッケージメタデータの整理**
-  - `pyproject.toml` にプロジェクトメタデータを統合し、現代的な Python パッケージ標準に準拠した
-  - 適切な classifiers を追加して、対応 OS・Python バージョン・ライセンス情報などを明示した
+  - `pyproject.toml` にプロジェクトメタデータを統合し、現代的な Python パッケージ標準に準拠した構成に変更した
+  - 適切な classifiers を追加し、対応 OS・Python バージョン・ライセンス情報などを明示するようにした
 
 ## Installation
 
@@ -48,12 +52,43 @@ pydomino-prebuilt は、[pydomino](https://github.com/DwangoMediaVillage/pydomin
 pip install pydomino-prebuilt
 ```
 
-## Specifying the number of threads
+## ONNX Runtime settings
 
-`pydomino.Aligner()` は、ONNX Runtime が既定で選択するスレッド数で CPU 推論を行います。
+**`pydomino.Aligner()` はデフォルトで同梱の ONNX Runtime を使い CPU 推論を行います。**  
+CPU のスレッド数 (`cpu_num_threads`) とメモリアリーナの使用有無 (`enable_cpu_mem_arena`) は、同梱のランタイムでの推論かに関わらず指定できます。
 
-複数の `Aligner` で同時に推論する場合には、`pydomino.Aligner(num_threads=1)` のように、インスタンスごとのスレッド数を指定できます。  
-指定したスレッド数はそのインスタンスにだけ適用され、ほかの `Aligner` や ONNX Runtime のセッションには影響しません。
+### CUDA
+
+NVIDIA GPU で推論する場合は、対応する [CUDA と cuDNN](https://onnxruntime.ai/docs/execution-providers/CUDA-ExecutionProvider.html#requirements) を用意したうえで、別途 `onnxruntime-gpu` パッケージをインストールしてください。
+
+```bash
+pip install onnxruntime-gpu
+```
+
+```python
+import pydomino
+
+aligner = pydomino.Aligner(
+    onnx_providers=["CUDAExecutionProvider"],
+    allow_provider_fallback=False,
+)
+```
+
+> [!NOTE]  
+> 推論時の数値誤差により、CPU 推論時と CUDA 推論時で音素境界がわずかに変化する場合があります。
+
+### Using Python ONNX Runtime
+
+`onnx_providers` または `onnx_session_options` を指定すると、Python 環境にインストールされた ONNX Runtime が利用されます。
+
+> [!TIP]  
+> `pip install "pydomino-prebuilt[onnxruntime]"` を実行すると、CPU 版の ONNX Runtime を一緒にインストールできます。  
+> CPU 推論のみであれば同梱のランタイムで推論できるため、追加のインストールは不要です。主にテスト用や、厳密に ONNX Runtime バージョンを統一したいケースでの利用を想定しています。  
+> CUDA 版や DirectML 版の ONNX Runtime を利用する際は、別途各自で `onnxruntime-gpu` や `onnxruntime-directml` パッケージをインストールしてください。
+
+- `onnx_providers`: 実行プロバイダ名を優先順に指定する（`[("CUDAExecutionProvider", {"device_id": 0})]` のようにオプション辞書も指定可能）
+- `allow_provider_fallback`: 最優先プロバイダの初期化・推論に失敗した際に後続プロバイダへのフォールバックを許可する（デフォルト: `True`。未登録のプロバイダ名は設定にかかわらずエラー）
+- `onnx_session_options`: `onnxruntime.SessionOptions` を渡す（`cpu_num_threads` や `enable_cpu_mem_arena` を併用した場合は指定項目だけを上書き）
 
 -------
 
