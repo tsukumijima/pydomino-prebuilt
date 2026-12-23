@@ -58,8 +58,6 @@ onnxruntime = [
 ## Usage: uv sync --group dev --extra onnxruntime
 dev = [
     "cmake>=3.30",
-    "onnx>=1.24.0; python_version>='3.11'",
-    "onnxsim>=0.9.0,<1.0.0; python_version>='3.11'",
     "pyright>=1.1.407",
     "pytest>=9.1.1",
     "ruff<0.14.0",
@@ -67,6 +65,11 @@ dev = [
     "taskipy>=1.14.1",
     "types-setuptools",
     "wheel",
+]
+# Usage: uv sync --group optimize-onnx
+optimize-onnx = [
+    "onnx>=1.24.0; python_version>='3.11'",
+    "onnxsim>=0.9.0,<1.0.0; python_version>='3.11'",
 ]
 
 [project.urls]

@@ -610,8 +610,6 @@ onnxruntime = [
 [package.dev-dependencies]
 dev = [
     { name = "cmake" },
-    { name = "onnx", marker = "python_full_version >= '3.11'" },
-    { name = "onnxsim", marker = "python_full_version >= '3.11'" },
     { name = "pyright" },
     { name = "pytest" },
     { name = "ruff" },
@@ -619,6 +617,10 @@ dev = [
     { name = "taskipy" },
     { name = "types-setuptools" },
     { name = "wheel" },
+]
+optimize-onnx = [
+    { name = "onnx", marker = "python_full_version >= '3.11'" },
+    { name = "onnxsim", marker = "python_full_version >= '3.11'" },
 ]
 
 [package.metadata]
@@ -632,8 +634,6 @@ provides-extras = ["onnxruntime"]
 [package.metadata.requires-dev]
 dev = [
     { name = "cmake", specifier = ">=3.30" },
-    { name = "onnx", marker = "python_full_version >= '3.11'", specifier = ">=1.24.0" },
-    { name = "onnxsim", marker = "python_full_version >= '3.11'", specifier = ">=0.9.0,<1.0.0" },
     { name = "pyright", specifier = ">=1.1.407" },
     { name = "pytest", specifier = ">=9.1.1" },
     { name = "ruff", specifier = "<0.14.0" },
@@ -641,6 +641,10 @@ dev = [
     { name = "taskipy", specifier = ">=1.14.1" },
     { name = "types-setuptools" },
     { name = "wheel" },
+]
+optimize-onnx = [
+    { name = "onnx", marker = "python_full_version >= '3.11'", specifier = ">=1.24.0" },
+    { name = "onnxsim", marker = "python_full_version >= '3.11'", specifier = ">=0.9.0,<1.0.0" },
 ]
 
 [[package]]

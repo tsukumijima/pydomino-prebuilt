@@ -2,7 +2,7 @@
 同梱する音素遷移モデルを ONNX Runtime の CPU・CUDA 両方で実行できる演算へ変換する。
 入力は v1.2.1-post3 の pydomino/onnx_model/phoneme_transition_model.onnx で、学習済みの重みはそのまま使う。
 
-Usage: uv run --group dev src/optimize_onnx.py <元のファイル> <出力先>
+Usage: uv run --group optimize-onnx src/optimize_onnx.py <元のファイル> <出力先>
 """
 
 import hashlib
