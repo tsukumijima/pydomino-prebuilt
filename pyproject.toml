@@ -42,9 +42,25 @@ dependencies = [
     "numpy>=1.24.0",
 ]
 
+[project.optional-dependencies]
+# 実行環境ごとに適切な推論エンジンを選択できるよう extra へ分離する
+# Python 3.10 では onnxruntime の最新版にビルド済み wheel が存在しないため、
+# Python 3.10 で動作する最終版までで明示的に固定する
+# CUDAExecutionProvider を利用する場合はこの extra は指定せず、代わりに直接 onnxruntime-gpu をインストールすること
+onnxruntime = [
+    "onnxruntime<1.24.0; python_version=='3.10'",
+    "onnxruntime; python_version>='3.11'",
+]
+
+# 単体利用時の依存関係グループ
 [dependency-groups]
+## 開発用の依存関係
+## Usage: uv sync --group dev
 dev = [
+    "pydomino-prebuilt[onnxruntime]",
     "cmake>=3.30",
+    "onnx>=1.24.0; python_version>='3.11'",
+    "onnxsim>=0.9.0,<1.0.0; python_version>='3.11'",
     "pyright>=1.1.407",
     "pytest>=9.1.1",
     "ruff<0.14.0",
@@ -52,10 +68,6 @@ dev = [
     "taskipy>=1.14.1",
     "types-setuptools",
     "wheel",
-]
-optimize-onnx = [
-    "onnx>=1.24.0",
-    "onnxsim>=0.9.0,<1.0.0",
 ]
 
 [project.urls]
@@ -84,9 +96,6 @@ requires = [
     "numpy>=2.0",
 ]
 build-backend = "setuptools.build_meta"
-
-[tool.uv.dependency-groups]
-optimize-onnx = { requires-python = ">=3.11" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
