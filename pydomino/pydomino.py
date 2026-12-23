@@ -86,6 +86,9 @@ class Aligner(Aligner_cpp):
             super().__init__(onnxfile, cpu_num_threads or 0, enable_cpu_mem_arena is not False)
             return
 
+        if onnx_providers is not None and not onnx_providers:
+            raise ValueError("onnx_providers must not be empty.")
+
         # onnxruntime (同梱のネイティブライブラリではなく Python パッケージの方) は任意依存のため、必要なときだけ遅延インポートする
         import onnxruntime
 
@@ -98,8 +101,6 @@ class Aligner(Aligner_cpp):
                 else ["CPUExecutionProvider"]
             )
         else:
-            if not onnx_providers:
-                raise ValueError("onnx_providers must not be empty.")
             providers = list(onnx_providers)
 
         # ONNX Runtime は未登録のプロバイダを警告だけで無視するため、指定ミスをここで通知する
