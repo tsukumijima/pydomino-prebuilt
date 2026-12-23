@@ -81,8 +81,9 @@ class Aligner(Aligner_cpp):
                 )
             onnxfile = str(default_model_path)
 
-        # CPU のスレッド数とメモリアリーナは、同梱の ONNX Runtime だけでも設定できる
+        # onnx_providers と onnx_session_options の両方が指定されていない場合は、同梱の CPU 版 ONNX Runtime を利用する
         if onnx_providers is None and onnx_session_options is None:
+            # CPU のスレッド数とメモリアリーナは、同梱の ONNX Runtime でも設定可能なので値を渡す
             super().__init__(onnxfile, cpu_num_threads or 0, enable_cpu_mem_arena is not False)
             return
 
@@ -90,6 +91,7 @@ class Aligner(Aligner_cpp):
             raise ValueError("onnx_providers must not be empty.")
 
         # onnxruntime (同梱のネイティブライブラリではなく Python パッケージの方) は任意依存のため、必要なときだけ遅延インポートする
+        # onnx_providers または onnx_session_options が指定されているのに onnxruntime がインストールされていない環境では、ここで ImportError が発生する
         import onnxruntime
 
         # 利用可能な Execution Provider を取得し、指定がない場合は CUDAExecutionProvider を優先する
