@@ -9,15 +9,20 @@ class Aligner_cpp:
 
     @overload
     def __init__(
-        self, onnxfile: str, num_threads: int = 0, enable_cpu_mem_arena: bool = True
+        self,
+        onnxfile: str,
+        num_threads: int = 0,
+        enable_cpu_mem_arena: bool = True,
     ) -> None:
         """
         指定した ONNX モデルを読み込んでセッションを初期化する。
 
         Args:
             onnxfile (str): 読み込む ONNX モデルファイルのパス
-            num_threads (int): このセッションの CPU 推論で演算内に使用するスレッド数 (0 の場合は ONNX Runtime の既定値を使用)
-            enable_cpu_mem_arena (bool): CPU のメモリアリーナを使うか
+            num_threads (int): CPU 推論時に使うスレッド数 (`intra_op_num_threads`)。
+                0 の場合は ONNX Runtime の既定に従う
+            enable_cpu_mem_arena (bool): CPU 推論時にメモリアリーナを使うか (デフォルト: True)。
+                多数の入力を処理したときのメモリ使用量の漸増を抑えたい場合は False を指定する
         """
         ...
 
@@ -28,7 +33,15 @@ class Aligner_cpp:
         _inference: Callable[
             [NDArray[np.float32]], tuple[NDArray[np.float32], NDArray[np.float32]]
         ],
-    ) -> None: ...
+    ) -> None:
+        """
+        Python の関数を推論エンジンとして使用する。
+
+        Args:
+            _inference (Callable[[NDArray[np.float32]], tuple[NDArray[np.float32], NDArray[np.float32]]]): 推論エンジンの関数
+        """
+        ...
+
     def align(
         self,
         waveform_mono_16kHz: NDArray[np.float32],
@@ -40,15 +53,18 @@ class Aligner_cpp:
         音素遷移予測に基づく日本語音素アラインメントを実行する。
 
         Args:
-            waveform_mono_16kHz (NDArray[np.float32]): 16kHz モノラル音声信号 ((-1, 1) に正規化された 32bit 浮動小数点配列)
+            waveform_mono_16kHz (NDArray[np.float32]): 16kHz のモノラル音声信号 ((-1, 1) に正規化された 32bit 浮動小数点配列)
             phonemes (str): 半角スペース区切りの音素列
-            min_aligned_timeframe (int): 両端の `pau` 以外の各音素に割り当てる最小時間フレーム数 (1フレームは10ミリ秒)
+            min_aligned_timeframe (int): 両端にある `pau` 音素以外のすべての音素に割り当てられる最低時間フレーム
+                (1フレーム10ミリ秒なので、min_aligned_timeframe=3 ですべての音素に30ミリ秒以上が割り当てられる)
 
         Returns:
-            list[tuple[float, float, str]]: `(開始秒数, 終了秒数, 音素)` のタプル列
+            list[tuple[float, float, str]]: アラインメント結果 (`(開始秒数, 終了秒数, 音素)` のタプル列)
         """
         ...
 
     def release(self) -> None:
-        """ONNX Runtime のセッションとスレッドプールを解放する。"""
+        """
+        ONNX Runtime のセッションとスレッドプールを解放する。
+        """
         ...

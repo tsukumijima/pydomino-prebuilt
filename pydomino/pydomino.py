@@ -31,19 +31,26 @@ class Aligner(Aligner_cpp):
         コンストラクタ。ここで `onnxfile` で指定した ONNX ファイルを読み込む。
 
         Args:
-            onnxfile (str | None): 読み込ませたい ONNX ファイルパス (None の場合は内蔵モデルを使用)
-            onnx_providers (Sequence[ONNXProvider] | None): 優先順に並べた実行プロバイダ名、または名前と設定の組。
-                Python の ONNX Runtime で省略した場合は、利用可能なら CUDA を優先し、次に CPU を使う
-            allow_provider_fallback (bool): 最優先のプロバイダの初期化や推論に失敗したとき、別のプロバイダでの続行を許可するか
-            cpu_num_threads (int | None): CPU の演算内並列スレッド数。指定する場合は1以上
-            enable_cpu_mem_arena (bool | None): CPU のメモリアリーナを使うか。None なら元の設定に従う
-            onnx_session_options (Any | None): セッションの作成に使う `onnxruntime.SessionOptions`。
-                スレッド数とメモリアリーナの設定は、引数で指定した項目だけをこのオブジェクトに上書きする
-            num_threads (int | None): 従来のスレッド数指定。0 は未指定と同じで、`cpu_num_threads` を優先する
+            onnxfile (str | None): 読み込む ONNX モデルファイルのパス (省略時は同梱のモデルを利用する)
+            onnx_providers (Sequence[ONNXProvider] | None): ONNX Runtime の Execution Provider 名、または `(名前, 設定辞書)` のタプルを優先順に並べたシーケンス。
+                `onnx_session_options` と両方省略した場合は同梱の CPU 版 ONNX Runtime を利用する。
+                `onnx_session_options` のみ指定して本引数を省略した場合は、`CUDAExecutionProvider` が利用可能なら優先し、続けて `CPUExecutionProvider` を選択する
+            allow_provider_fallback (bool): 最優先の Execution Provider で初期化や推論に失敗した際、後続プロバイダへのフォールバックを許可するか (デフォルト: True) 。
+                `CUDAExecutionProvider` に厳密に固定したい場合は False を指定する
+            cpu_num_threads (int | None): CPU 推論時に使うスレッド数 (`intra_op_num_threads`) 。
+                1台のマシンで複数のプロセスを動かすときなどに CPU 使用量を抑えたい場合に1以上の整数を指定する。
+                省略時は ONNX Runtime の既定に従う (`onnx_session_options` を渡した場合はその設定を維持する)
+            enable_cpu_mem_arena (bool | None): CPU 推論時にメモリアリーナを使うか。
+                多数の入力を処理したときのメモリ使用量の漸増を抑えたい場合は False を指定する。
+                省略時は ONNX Runtime の既定に従う (`onnx_session_options` を渡した場合はその設定を維持する)
+            onnx_session_options (Any | None): セッションの作成に使う `onnxruntime.SessionOptions` オブジェクト。
+                省略時は既定の `SessionOptions` を利用する。
+                `cpu_num_threads` や `enable_cpu_mem_arena` を併用した場合は、渡したオブジェクトの対応する属性が指定値で上書きされる
+            num_threads (int | None): 非推奨。代わりに `cpu_num_threads` を使うこと
 
         Notes:
-            onnx_providers または onnx_session_options を指定するときは、実行環境に合う Python の
-            ONNX Runtime を別途インストールする。両方とも省略した場合は同梱の CPU ランタイムを使う。
+            onnx_providers または onnx_session_options を指定するには、別途 onnxruntime や onnxruntime-gpu などの
+            パッケージが別途インストールされている必要がある。両方とも省略した際は、同梱の CPU 版 ONNX Runtime が利用される。
 
         Raises:
             TypeError: `num_threads` に整数以外を指定した場合
@@ -60,7 +67,7 @@ class Aligner(Aligner_cpp):
             raise ValueError(f"cpu_num_threads must be 1 or greater: {cpu_num_threads}")
 
         if onnxfile is None:
-            # デフォルトの内蔵モデルを使用
+            # 同梱のモデルを使う
             default_model_path = (
                 Path(__file__).parent / "onnx_model" / "phoneme_transition_model.onnx"
             )
@@ -135,12 +142,13 @@ class Aligner(Aligner_cpp):
         min_aligned_timeframe: int,
     ) -> list[tuple[float, float, str]]:
         """
-        音素遷移予測に基づく日本語音素アラインメントを実行する関数。
+        音素遷移予測に基づく日本語音素アラインメントを実行する。
 
         Args:
             waveform_mono_16kHz (NDArray[np.float32]): 16kHz のモノラル音声信号 ((-1, 1) に正規化された 32bit 浮動小数点配列)
             phonemes (str): 半角スペース区切りの音素列
-            min_aligned_timeframe (int): 両端にある `pau` 音素以外のすべての音素に割り当てられる最低時間フレーム (1フレーム10ミリ秒なので、min_aligned_timeframe=3 ですべての音素に30ミリ秒以上が割り当てられる)
+            min_aligned_timeframe (int): 両端にある `pau` 音素以外のすべての音素に割り当てられる最低時間フレーム
+                (1フレーム10ミリ秒なので、min_aligned_timeframe=3 ですべての音素に30ミリ秒以上が割り当てられる)
 
         Returns:
             list[tuple[float, float, str]]: アラインメント結果 (`(開始秒数, 終了秒数, 音素)` のタプル列)
@@ -149,6 +157,8 @@ class Aligner(Aligner_cpp):
         return super().align(waveform_mono_16kHz, phonemes, min_aligned_timeframe)
 
     def release(self) -> None:
-        """ONNX Runtime のセッションを解放する。インスタンスを破棄したときも自動的に解放する。"""
+        """
+        ONNX Runtime のセッションとスレッドプールを解放する。インスタンスを破棄したときも自動的に解放される。
+        """
 
         super().release()
