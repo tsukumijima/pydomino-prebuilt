@@ -32,7 +32,7 @@ pydomino-prebuilt は、[pydomino](https://github.com/DwangoMediaVillage/pydomin
   - `Aligner.align()` は直前に渡された音声と音響モデルの出力を保持し、同じ音声が渡された場合は音響モデルの推論を省略する
   - 音響モデルの出力は音声だけで決まり、音素列は後段の Viterbi 探索にしか使われないため、アライメント結果は従来と完全に同じ
   - 同じ音声に対して音素列だけを変えて何度もアライメントする用途 (休止の位置の候補を1つずつ試すなど) で、処理時間を大幅に短縮できる
-- **ONNX Runtime の実行プロバイダの指定・CUDA 推論に対応** (v1.2.1-post4 以降)
+- **ONNX Runtime の Execution Provider の指定・CUDA 推論に対応** (v1.2.1-post4 以降)
   - `pydomino.Aligner()` に `onnx_providers` や `onnx_session_options` を指定すれば、Python 環境の ONNX Runtime を使い、CUDA や DirectML で推論できるように改善した
   - 同梱の ONNX モデルに手動最適化と `onnxsim` による最適化を適用し、推論を高速化した
 - **インスタンスごとのスレッド数指定に対応** (v1.2.1-post3 以降)
@@ -57,7 +57,7 @@ pip install pydomino-prebuilt
 **`pydomino.Aligner()` はデフォルトで同梱の ONNX Runtime を使い CPU 推論を行います。**  
 CPU のスレッド数 (`cpu_num_threads`) とメモリアリーナの使用有無 (`enable_cpu_mem_arena`) は、同梱のランタイムでの推論かに関わらず指定できます。
 
-### CUDA
+### CUDA Inference
 
 NVIDIA GPU で推論する場合は、対応する [CUDA と cuDNN](https://onnxruntime.ai/docs/execution-providers/CUDA-ExecutionProvider.html#requirements) を用意したうえで、別途 `onnxruntime-gpu` パッケージをインストールしてください。
 
@@ -77,18 +77,21 @@ aligner = pydomino.Aligner(
 > [!NOTE]  
 > 推論時の数値誤差により、CPU 推論時と CUDA 推論時で音素境界がわずかに変化する場合があります。
 
-### Using Python ONNX Runtime
+### Python ONNX Runtime Inference
 
 `onnx_providers` または `onnx_session_options` を指定すると、Python 環境にインストールされた ONNX Runtime が利用されます。
+
+- `onnx_providers`: Execution Provider 名を優先順に指定する（`[("CUDAExecutionProvider", {"device_id": 0})]` のようにオプション辞書も指定可能）
+  - `onnx_session_options` と両方省略した場合は同梱の CPU 版 ONNX Runtime を利用する
+  - `onnx_session_options` のみ指定して本引数を省略した場合は、`CUDAExecutionProvider` が利用可能なら優先し、続けて `CPUExecutionProvider` を選択する
+- `allow_provider_fallback`: 最優先の Execution Provider で初期化や推論に失敗した際、後続プロバイダへのフォールバックを許可する (デフォルト: `True`)
+- `onnx_session_options`: セッションの作成に使う `onnxruntime.SessionOptions` オブジェクト
+  - `cpu_num_threads` や `enable_cpu_mem_arena` を併用した場合は、渡したオブジェクトの対応する属性が指定値で上書きされる
 
 > [!TIP]  
 > `pip install "pydomino-prebuilt[onnxruntime]"` を実行すると、CPU 版の ONNX Runtime を一緒にインストールできます。  
 > CPU 推論のみであれば同梱のランタイムで推論できるため、追加のインストールは不要です。主にテスト用や、厳密に ONNX Runtime バージョンを統一したいケースでの利用を想定しています。  
-> CUDA 版や DirectML 版の ONNX Runtime を利用する際は、別途各自で `onnxruntime-gpu` や `onnxruntime-directml` パッケージをインストールしてください。
-
-- `onnx_providers`: 実行プロバイダ名を優先順に指定する（`[("CUDAExecutionProvider", {"device_id": 0})]` のようにオプション辞書も指定可能）
-- `allow_provider_fallback`: 最優先プロバイダの初期化・推論に失敗した際に後続プロバイダへのフォールバックを許可する（デフォルト: `True`。未登録のプロバイダ名は設定にかかわらずエラー）
-- `onnx_session_options`: `onnxruntime.SessionOptions` を渡す（`cpu_num_threads` や `enable_cpu_mem_arena` を併用した場合は指定項目だけを上書き）
+> 上記のとおり、CUDA 版や DirectML 版の ONNX Runtime を利用する場合には、別途事前に各自で `onnxruntime-gpu` や `onnxruntime-directml` パッケージをインストールしてください。
 
 -------
 
