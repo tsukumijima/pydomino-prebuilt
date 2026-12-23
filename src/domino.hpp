@@ -5,6 +5,8 @@
 #include <Eigen/Core>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <tuple>
@@ -19,7 +21,11 @@
 namespace domino {
 class Aligner {
  public:
-  Aligner(std::string const& path, int const N = 3, int const num_threads = 0);
+  using Transitions = Eigen::Matrix<float, Eigen::Dynamic, Eigen::Dynamic, Eigen::RowMajor>;
+  using Inference = std::function<std::pair<Transitions, Eigen::VectorXf>(Eigen::Ref<const Eigen::VectorXf>)>;
+
+  Aligner(std::string const& path, int const N = 3, int const num_threads = 0, bool const enable_cpu_mem_arena = true);
+  explicit Aligner(Inference inference);
   ~Aligner();
   Aligner(Aligner const&) = delete;
   Aligner& operator=(Aligner const&) = delete;
@@ -41,6 +47,8 @@ class Aligner {
   Ort::Session session_;
   Ort::MemoryInfo memory_info_;
   Ort::RunOptions run_options_;
+  // Python で作成したセッションもキャッシュと同じロックの内側で推論・解放する
+  std::unique_ptr<Inference> inference_;
 
   int const N_;
 #if !defined(_WIN32)
@@ -53,9 +61,7 @@ class Aligner {
   // 音響モデルの出力は音声だけで決まり、音素列は後段の Viterbi にしか使われないため、音声が一致すれば出力を再利用できる
   std::mutex cache_mutex_;
   std::vector<float> cached_wav_;
-  std::vector<float> cached_transition_logprobs_;
-  std::vector<float> cached_blank_logprobs_;
-  std::int64_t cached_num_timeframe_ = 0;
-  std::int64_t cached_num_transition_ = 0;
+  Transitions cached_transition_logprobs_;
+  Eigen::VectorXf cached_blank_logprobs_;
 };
 }  // namespace domino

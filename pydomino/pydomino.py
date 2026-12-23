@@ -1,9 +1,16 @@
+import importlib
+import operator
+from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
 
 from pydomino.pydomino_cpp import Aligner_cpp
+
+
+ONNXProvider = str | tuple[str, dict[str, Any]]
 
 
 class Aligner(Aligner_cpp):
@@ -13,6 +20,11 @@ class Aligner(Aligner_cpp):
         self,
         onnxfile: str | None = None,
         *,
+        onnx_providers: Sequence[ONNXProvider] | None = None,
+        allow_provider_fallback: bool = True,
+        cpu_num_threads: int | None = None,
+        enable_cpu_mem_arena: bool | None = None,
+        onnx_session_options: Any | None = None,
         num_threads: int | None = None,
     ) -> None:
         """
@@ -20,16 +32,32 @@ class Aligner(Aligner_cpp):
 
         Args:
             onnxfile (str | None): 読み込ませたい ONNX ファイルパス (None の場合は内蔵モデルを使用)
-            num_threads (int | None): このインスタンスの CPU 推論で演算内に使用するスレッド数 (None または 0 の場合は ONNX Runtime の既定値を使用)
+            onnx_providers (Sequence[ONNXProvider] | None): 優先順に並べた実行プロバイダ名、または名前と設定の組。
+                Python の ONNX Runtime で省略した場合は、利用可能なら CUDA を優先し、次に CPU を使う
+            allow_provider_fallback (bool): 最優先のプロバイダの初期化や推論に失敗したとき、別のプロバイダでの続行を許可するか
+            cpu_num_threads (int | None): CPU の演算内並列スレッド数。指定する場合は1以上
+            enable_cpu_mem_arena (bool | None): CPU のメモリアリーナを使うか。None なら元の設定に従う
+            onnx_session_options (Any | None): セッションの作成に使う `onnxruntime.SessionOptions`。
+                スレッド数とメモリアリーナの設定は、引数で指定した項目だけをこのオブジェクトに上書きする
+            num_threads (int | None): 従来のスレッド数指定。0 は未指定と同じで、`cpu_num_threads` を優先する
+
+        Notes:
+            onnx_providers または onnx_session_options を指定するときは、実行環境に合う Python の
+            ONNX Runtime を別途インストールする。両方とも省略した場合は同梱の CPU ランタイムを使う。
 
         Raises:
             TypeError: `num_threads` に整数以外を指定した場合
-            ValueError: `num_threads` に負の値を指定した場合
+            ValueError: スレッド数が不正な場合、または実行プロバイダの列が空の場合
+            RuntimeError: 指定したプロバイダが利用できない場合、または許可していないフォールバックが発生した場合
         """
 
-        # Python の bool と NumPy 2.2 以前の np.bool_ は整数として変換されうるため、セッション初期化前に除外する
-        if isinstance(num_threads, (bool, np.bool_)):
-            raise TypeError("num_threads must be an integer or None.")
+        # 従来の num_threads だけは 0 でも ONNX Runtime の既定値を使う
+        if cpu_num_threads is None and num_threads is not None:
+            if isinstance(num_threads, (bool, np.bool_)):
+                raise TypeError("num_threads must be an integer or None.")
+            cpu_num_threads = operator.index(num_threads) or None
+        if cpu_num_threads is not None and cpu_num_threads < 1:
+            raise ValueError(f"cpu_num_threads must be 1 or greater: {cpu_num_threads}")
 
         if onnxfile is None:
             # デフォルトの内蔵モデルを使用
@@ -43,7 +71,62 @@ class Aligner(Aligner_cpp):
                 )
             onnxfile = str(default_model_path)
 
-        super().__init__(onnxfile, 0 if num_threads is None else num_threads)
+        # CPU のスレッド数とメモリアリーナは、同梱の ONNX Runtime だけでも設定できる
+        if onnx_providers is None and onnx_session_options is None:
+            super().__init__(onnxfile, cpu_num_threads or 0, enable_cpu_mem_arena is not False)
+            return
+
+        # CPU・CUDA・DirectML の各パッケージは同じモジュール名を使うため、利用者が選んだものをここで読み込む
+        if onnx_providers is not None and len(onnx_providers) == 0:
+            raise ValueError("onnx_providers must not be empty.")
+        runtime = importlib.import_module("onnxruntime")
+        available = runtime.get_available_providers()
+        if onnx_providers is None:
+            providers: list[ONNXProvider] = ["CPUExecutionProvider"]
+            if "CUDAExecutionProvider" in available:
+                providers.insert(0, "CUDAExecutionProvider")
+        else:
+            providers = list(onnx_providers)
+        # ONNX Runtime は未登録のプロバイダを警告だけで無視するため、指定ミスをここで通知する
+        names = [item if isinstance(item, str) else item[0] for item in providers]
+        missing = [name for name in names if name not in available]
+        if missing:
+            raise RuntimeError(f"Unavailable ONNX Runtime providers: {missing}")
+
+        # 渡された SessionOptions では、明示した項目だけを変更する
+        options = (
+            onnx_session_options if onnx_session_options is not None else runtime.SessionOptions()
+        )
+        if cpu_num_threads is not None:
+            options.intra_op_num_threads = cpu_num_threads
+        if enable_cpu_mem_arena is not None:
+            options.enable_cpu_mem_arena = enable_cpu_mem_arena
+        session = runtime.InferenceSession(onnxfile, sess_options=options, providers=providers)
+        if not allow_provider_fallback:
+            # CUDA の初期化失敗で既に CPU に切り替わった場合を検出し、推論時の再試行も止める
+            if session.get_providers()[0] != names[0]:
+                raise RuntimeError(
+                    f"ONNX Runtime did not activate the requested provider: {names[0]}"
+                )
+            session.disable_fallback()
+
+        def infer(waveform: NDArray[np.float32]) -> tuple[NDArray[np.float32], NDArray[np.float32]]:
+            """
+            1件の音声から、音素遷移と空白の対数確率を求める。
+
+            Args:
+                waveform (NDArray[np.float32]): 16kHz のモノラル音声信号
+
+            Returns:
+                tuple[NDArray[np.float32], NDArray[np.float32]]: 時刻ごとの音素遷移と空白の対数確率
+            """
+
+            transitions, blanks = session.run(
+                ["transition_logprobs", "blank_logprobs"], {"input_waveform": waveform[None, :]}
+            )
+            return transitions.squeeze(axis=0), blanks.squeeze(axis=0)
+
+        super().__init__(_inference=infer)
 
     def align(
         self,

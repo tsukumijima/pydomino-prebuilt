@@ -1,19 +1,34 @@
+from collections.abc import Callable
+from typing import overload
+
 import numpy as np
 from numpy.typing import NDArray
 
 class Aligner_cpp:
     """音素遷移予測モデルの C++ 実装バインディング。"""
 
-    def __init__(self, onnxfile: str, num_threads: int = 0) -> None:
+    @overload
+    def __init__(
+        self, onnxfile: str, num_threads: int = 0, enable_cpu_mem_arena: bool = True
+    ) -> None:
         """
         指定した ONNX モデルを読み込んでセッションを初期化する。
 
         Args:
             onnxfile (str): 読み込む ONNX モデルファイルのパス
             num_threads (int): このセッションの CPU 推論で演算内に使用するスレッド数 (0 の場合は ONNX Runtime の既定値を使用)
+            enable_cpu_mem_arena (bool): CPU のメモリアリーナを使うか
         """
         ...
 
+    @overload
+    def __init__(
+        self,
+        *,
+        _inference: Callable[
+            [NDArray[np.float32]], tuple[NDArray[np.float32], NDArray[np.float32]]
+        ],
+    ) -> None: ...
     def align(
         self,
         waveform_mono_16kHz: NDArray[np.float32],

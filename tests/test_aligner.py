@@ -211,6 +211,62 @@ def test_alignment_matches_previous_release(
         aligner.release()
 
 
+def test_python_onnx_runtime(example_waveform: NDArray[np.float32]) -> None:
+    """Python の ONNX Runtime でも同じ音声を異なる制約で並行して処理でき、解放後は再利用できない。"""
+
+    runtime = pytest.importorskip("onnxruntime")
+    options = runtime.SessionOptions()
+    options.intra_op_num_threads = 2
+    options.enable_cpu_mem_arena = True
+    aligner = pydomino.Aligner(
+        onnx_providers=[("CPUExecutionProvider", {})],
+        allow_provider_fallback=False,
+        cpu_num_threads=1,
+        enable_cpu_mem_arena=False,
+        onnx_session_options=options,
+    )
+    assert options.intra_op_num_threads == 1
+    assert options.enable_cpu_mem_arena is False
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        jobs = [
+            pool.submit(aligner.align, example_waveform, PHONEMES, frames) for frames in (1, 3, 5)
+        ]
+        for frames, job in zip((1, 3, 5), jobs):
+            assert job.result(timeout=10) == build_expected_alignment(frames, len(example_waveform))
+    aligner.release()
+    with pytest.raises(RuntimeError, match="released"):
+        aligner.align(example_waveform, PHONEMES, 3)
+
+    # 実行先だけを自動選択する場合は、指定済みの設定を引き継ぐ
+    aligner = pydomino.Aligner(onnx_session_options=options)
+    assert aligner.align(example_waveform, PHONEMES, 3) == build_expected_alignment(
+        3, len(example_waveform)
+    )
+    assert options.intra_op_num_threads == 1
+    assert options.enable_cpu_mem_arena is False
+    aligner.release()
+
+    # 未登録のプロバイダ名は、初期化失敗時のフォールバックを許可していても指定ミスとして扱う
+    with pytest.raises(RuntimeError, match="UnknownExecutionProvider"):
+        pydomino.Aligner(onnx_providers=["UnknownExecutionProvider"])
+
+
+def test_native_cpu_options(example_waveform: NDArray[np.float32]) -> None:
+    """Python の ONNX Runtime を追加しなくても CPU の並列度とメモリアリーナを設定できる。"""
+
+    aligner = pydomino.Aligner(cpu_num_threads=1, enable_cpu_mem_arena=False)
+    assert aligner.align(example_waveform, PHONEMES, 3) == build_expected_alignment(
+        3, len(example_waveform)
+    )
+    aligner.release()
+
+    # 旧引数でのみ 0 は既定のスレッド数を表す
+    with pytest.raises(ValueError):
+        pydomino.Aligner(cpu_num_threads=0)
+    with pytest.raises(ValueError):
+        pydomino.Aligner(onnx_providers=[])
+
+
 def test_explicit_onnxfile_with_num_threads(example_waveform: NDArray[np.float32]) -> None:
     """カスタムモデルのファイルパス明示と num_threads の併用で正常に推論できることを確認する。"""
 
@@ -508,8 +564,8 @@ def test_thread_pool_count_and_isolation() -> None:
         aligner.release()
         assert wait_for_thread_count(base_threads) == base_threads
 
-    # num_threads=1 のインスタンスが存在しても、別の既定インスタンスのスレッドプールには影響しない
-    single_aligner = pydomino.Aligner(num_threads=1)
+    # cpu_num_threads を優先し、別の既定インスタンスのスレッドプールには影響しない
+    single_aligner = pydomino.Aligner(cpu_num_threads=1, num_threads=2)
     other_aligner = pydomino.Aligner()
     try:
         assert count_process_threads() - base_threads == default_pool_threads
