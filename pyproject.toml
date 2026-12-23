@@ -55,9 +55,8 @@ onnxruntime = [
 # 単体利用時の依存関係グループ
 [dependency-groups]
 ## 開発用の依存関係
-## Usage: uv sync --group dev
+## Usage: uv sync --group dev --extra onnxruntime
 dev = [
-    "pydomino-prebuilt[onnxruntime]",
     "cmake>=3.30",
     "onnx>=1.24.0; python_version>='3.11'",
     "onnxsim>=0.9.0,<1.0.0; python_version>='3.11'",
@@ -79,7 +78,7 @@ Documentation = "https://dwangomediavillage.github.io/pydomino/"
 domino = "pydomino.__main__:main"
 
 [tool.taskipy.tasks]
-install = "uv sync --group dev"
+install = "uv sync --group dev --extra onnxruntime"
 build = "uv build"
 build-ext = "python setup.py build_ext --inplace"
 clean = "rm -rf build dist wheelhouse pydomino_prebuilt.egg-info pydomino/_deps pydomino/domino pydomino/domino.exe pydomino/pydomino_cpp*.so* pydomino/pydomino_cpp*.dylib pydomino/pydomino_cpp*.dll pydomino/pydomino_cpp*.pyd"
